@@ -16,122 +16,18 @@
 
 <br />
 
-## Quick Start Guide
-Install and have your USB Rubber Ducky working in less than 5 minutes.
-
-1. Download the latest release from the [Releases](https://github.com/dbisu/pico-ducky/releases) page.
-
-2. Plug the device into a USB port while holding the boot button. It will show up as a removable media device named RPI-RP2.
-
-3. Install CircutlPython on the Pico or Pico W
-
-If using a Pico board:
-
-Copy the adafruit-circuitpython-raspberry_pi_pico-en_US-10.0.3.uf2 file to the root of the Pico (RPI-RP2). The device will reboot and after a second or so, it will reconnect as CIRCUITPY.
-
-If using a Pico W board:
-
-Copy the adafruit-circuitpython-raspberry_pi_pico_w-en_US-10.0.3.uf2 file to the root of the Pico (RPI-RP2). The device will reboot and after a second or so, it will reconnect as CIRCUITPY.  
-
-If using a Pico 2 board:
-
-Copy the adafruit-circuitpython-raspberry_pi_pico2-en_US-10.0.3.uf2 file to the root of the Pico (RPI-RP2). The device will reboot and after a second or so, it will reconnect as CIRCUITPY.
-
-If using a Pico 2W board:
-
-Copy the adafruit-circuitpython-raspberry_pi_pico2_w-en_US-10.0.3.uf2 file to the root of the Pico (RPI-RP2). The device will reboot and after a second or so, it will reconnect as CIRCUITPY.
-
-4. Copy the lib folder to the root of the CIRCUITPY
-
-5. Copy *.py to the root of the CIRCUITPY
-
-6. Follow the instructions in README.md to enter setup mode
-
-7. Copy your payload as payload.dd to the root of the CIRCUITPY
-
-8. Unplug the device from the USB port and remove the setup jumper.
-
-Enjoy your Pico-Ducky.
-
-## Setup mode
-
-To edit the payload, enter setup mode by connecting the pin 1 (`GP0`) to pin 3 (`GND`), this will stop the pico-ducky from injecting the payload in your own machine.
-The easiest way to do so is by using a jumper wire between those pins as seen bellow.
-
-![Setup mode with a jumper](images/setup-mode.png)
-
-## USB enable/disable mode
-
-If you need the pico-ducky to not show up as a USB mass storage device for stealth, follow these instructions.  
-- Enter setup mode.    
-- Copy your payload script to the pico-ducky.  
-- Disconnect the pico from your host PC.
-- Connect a jumper wire between pin 18 (`GND`) and pin 20 (`GPIO15`).  
-This will prevent the pico-ducky from showing up as a USB drive when plugged into the target computer.  
-- Remove the jumper and reconnect to your PC to reprogram.  
-
-Pico: The default mode is USB mass storage enabled.   
-Pico W: The default mode is USB mass storage **disabled**  
-
-![USB enable/disable mode](images/usb-boot-mode.png)
-
-## Automated Installation
-
-You can use [deploy.ps1](deploy.ps1) (Windows PowerShell) or [deploy.sh](deploy.sh) (Linux/macOS Bash) to automate flashing CircuitPython, copying the required Adafruit libraries, and deploying the `pico-ducky` Python scripts (or wiping the board with `flash_nuke.uf2`).
-
-### Required Downloads
-Download these files externally (they are not included in this repository):
-- **CircuitPython UF2**: Download for your board from [circuitpython.org](https://circuitpython.org/downloads) (e.g. Pico, Pico W, Pico 2, or Pico 2 W).
-- **Adafruit CircuitPython Bundle (10.x)**: Download `adafruit-circuitpython-bundle-10.x-mpy-YYYYMMDD.zip` from [Adafruit_CircuitPython_Bundle Releases](https://github.com/adafruit/Adafruit_CircuitPython_Bundle/releases/latest) and extract it.
-- **Flash Nuke UF2** *(optional, for wiping flash)*: Download `flash_nuke.uf2` from [Raspberry Pi Pico Resetting Flash Memory](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html#resetting-flash-memory).
-
-### Windows (PowerShell)
-- **Insert mode** (flash CircuitPython if needed, copy required libraries to `lib/`, and deploy `*.py` to the Pico):
-  ```powershell
-  .\deploy.ps1 -Mode Insert `
-    -DestinationDrive "D:\" `
-    -BundleLibDir "C:\path\to\adafruit-circuitpython-bundle-10.x-mpy\lib" `
-    -CircuitPythonUf2 "C:\path\to\adafruit-circuitpython-raspberry_pi_pico2_w-en_US-10.0.3.uf2"
-  ```
-- **Nuke mode** (prompts for confirmation, then copies `flash_nuke.uf2` to wipe the Pico):
-  ```powershell
-  .\deploy.ps1 -Mode Nuke `
-    -DestinationDrive "D:\" `
-    -NukeUf2 "C:\path\to\flash_nuke.uf2"
-  ```
-
-All path parameters (`-DestinationDrive`, `-BundleLibDir`, `-CircuitPythonUf2`, `-NukeUf2`, `-RepoDir`) are configurable.
-
-### Linux / macOS (Bash)
-Make the script executable first (`chmod +x deploy.sh`):
-- **Insert mode**:
-  ```bash
-  ./deploy.sh --mode Insert \
-    --dest "/media/$USER/CIRCUITPY" \
-    --bundle-lib "/path/to/adafruit-circuitpython-bundle-10.x-mpy/lib" \
-    --uf2 "/path/to/adafruit-circuitpython-raspberry_pi_pico2_w-en_US-10.0.3.uf2"
-  ```
-- **Nuke mode**:
-  ```bash
-  ./deploy.sh --mode Nuke \
-    --dest "/media/$USER/RPI-RP2" \
-    --nuke-uf2 "/path/to/flash_nuke.uf2"
-  ```
-
-All path options (`--dest`, `--bundle-lib`, `--uf2`, `--nuke-uf2`, `--repo-dir`) are configurable; run `./deploy.sh --help` for details.
-
------
-
-# Manual Installation (Full Instructions)
+## Manual Installation (Full Instructions)
 
 Install and have your USB Rubber Ducky working in less than 5 minutes.
+
+> **Note:** To skip the manual steps, see [Automated Installation](#automated-installation).
 
 1. Clone the repo to get a local copy of the files. `git clone https://github.com/dbisu/pico-ducky.git`
 
-2. Download [CircuitPython for the Raspberry Pi Pico](https://circuitpython.org/board/raspberry_pi_pico/). *Updated to 10.0.3  
-   Download [CircuitPython for the Raspberry Pi Pico W](https://circuitpython.org/board/raspberry_pi_pico_w/). *Updated to 10.0.3  
-   Download [CircuitPython for the Raspberry Pi Pico 2](https://circuitpython.org/board/raspberry_pi_pico2/). *Updated to 10.0.3  
-   Download [CircuitPython for the Raspberry Pi Pico 2W](https://circuitpython.org/board/raspberry_pi_pico2_w/). *Updated to 10.0.3  
+2. Download [CircuitPython for the Raspberry Pi Pico](https://circuitpython.org/board/raspberry_pi_pico/). *Updated to 10.3.2  
+   Download [CircuitPython for the Raspberry Pi Pico W](https://circuitpython.org/board/raspberry_pi_pico_w/). *Updated to 10.3.2  
+   Download [CircuitPython for the Raspberry Pi Pico 2](https://circuitpython.org/board/raspberry_pi_pico2/). *Updated to 10.3.2  
+   Download [CircuitPython for the Raspberry Pi Pico 2W](https://circuitpython.org/board/raspberry_pi_pico2_w/). *Updated to 10.3.2  
 
 3. Plug the device into a USB port while holding the boot button. It will show up as a removable media device named `RPI-RP2`.
 
@@ -186,6 +82,73 @@ The web interface at `http://192.168.4.1:80` provides a dark-themed dashboard fo
 - **Status Overview**: Displays the active startup payload and its source (`Pin`, `Selected`, or `Default`), the script runner state (`Idle` or `Running`, plus any last error), and filesystem status (`Writable` or `Read-Only (USB Drive Active)`).
 - **Payload Management**: List payloads with file sizes, create new scripts (`/new`), edit existing scripts (`/edit/<filename>`), set the active startup payload (`/select/<filename>`), and queue scripts to run (`/run/<filename>`).
 
+<p>
+  <img src="images/ui-change.png" alt="Web UI Dashboard" width="600" />
+</p>
+<p>
+  <img src="images/ui-new-script.png" alt="Adding a New Script" width="600" />
+</p>
+<p>
+  <img src="images/ui-new-script-created.png" alt="Script Created Confirmation" width="600" />
+</p>
+<p>
+  <img src="images/ui-script-execution.png" alt="Script Execution Status" width="600" />
+</p>
+
+## Automated Installation
+
+You can use [deploy.ps1](deploy.ps1) (Windows PowerShell) or [deploy.sh](deploy.sh) (Linux/macOS Bash) to automate flashing CircuitPython, copying the required Adafruit libraries, and deploying the `pico-ducky` Python scripts (or wiping the board with `flash_nuke.uf2`).
+
+*For Pico W / Pico 2 W only:* Create `secrets.py` in the root of the Pico with your Wi-Fi AP credentials:
+```python
+secrets = { 'ssid' : "BadAPName", 'password' : "badpassword" }
+```
+
+Find a payload script or write your own using DuckyScript and save it as `payload.dd` on the Pico. Currently, `pico-ducky` supports DuckyScript 1.0 and parts of 3.0.
+
+### Required Downloads
+Download these files externally (they are not included in this repository):
+- **CircuitPython UF2**: Download for your board from [circuitpython.org](https://circuitpython.org/downloads) (e.g. Pico, Pico W, Pico 2, or Pico 2 W).
+- **Adafruit CircuitPython Bundle (10.x)**: Download `adafruit-circuitpython-bundle-10.x-mpy-YYYYMMDD.zip` from [Adafruit_CircuitPython_Bundle Releases](https://github.com/adafruit/Adafruit_CircuitPython_Bundle/releases/latest) and extract it.
+- **Flash Nuke UF2** *(optional, for wiping flash)*: Download `flash_nuke.uf2` from [Raspberry Pi Pico Resetting Flash Memory](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html#resetting-flash-memory).
+
+### Windows (PowerShell)
+- **Insert mode** (flash CircuitPython if needed, copy required libraries to `lib/`, and deploy `*.py` to the Pico):
+  ```powershell
+  .\deploy.ps1 -Mode Insert `
+    -DestinationDrive "D:\" `
+    -BundleLibDir "C:\path\to\adafruit-circuitpython-bundle-10.x-mpy\lib" `
+    -CircuitPythonUf2 "C:\path\to\adafruit-circuitpython-raspberry_pi_pico2_w-en_US-10.3.2.uf2"
+  ```
+- **Nuke mode** (prompts for confirmation, then copies `flash_nuke.uf2` to wipe the Pico):
+  ```powershell
+  .\deploy.ps1 -Mode Nuke `
+    -DestinationDrive "D:\" `
+    -NukeUf2 "C:\path\to\flash_nuke.uf2"
+  ```
+
+All path parameters (`-DestinationDrive`, `-BundleLibDir`, `-CircuitPythonUf2`, `-NukeUf2`, `-RepoDir`) are configurable.
+
+### Linux / macOS (Bash)
+Make the script executable first (`chmod +x deploy.sh`):
+- **Insert mode**:
+  ```bash
+  ./deploy.sh --mode Insert \
+    --dest "/media/$USER/CIRCUITPY" \
+    --bundle-lib "/path/to/adafruit-circuitpython-bundle-10.x-mpy/lib" \
+    --uf2 "/path/to/adafruit-circuitpython-raspberry_pi_pico2_w-en_US-10.3.2.uf2"
+  ```
+- **Nuke mode**:
+  ```bash
+  ./deploy.sh --mode Nuke \
+    --dest "/media/$USER/RPI-RP2" \
+    --nuke-uf2 "/path/to/flash_nuke.uf2"
+  ```
+
+All path options (`--dest`, `--bundle-lib`, `--uf2`, `--nuke-uf2`, `--repo-dir`) are configurable; run `./deploy.sh --help` for details.
+
+-----
+
 ## Multiple payloads
 
 Multiple payloads can be stored on the Pico and Pico W.  
@@ -194,6 +157,28 @@ To select a payload, ground one of these pins:
 - GP5 - payload2.dd
 - GP10 - payload3.dd
 - GP11 - payload4.dd
+
+## Setup mode
+
+To edit the payload, enter setup mode by connecting the pin 1 (`GP0`) to pin 3 (`GND`), this will stop the pico-ducky from injecting the payload in your own machine.
+The easiest way to do so is by using a jumper wire between those pins as seen bellow.
+
+![Setup mode with a jumper](images/setup-mode.png)
+
+## USB enable/disable mode
+
+If you need the pico-ducky to not show up as a USB mass storage device for stealth, follow these instructions.  
+- Enter setup mode.    
+- Copy your payload script to the pico-ducky.  
+- Disconnect the pico from your host PC.
+- Connect a jumper wire between pin 18 (`GND`) and pin 20 (`GPIO15`).  
+This will prevent the pico-ducky from showing up as a USB drive when plugged into the target computer.  
+- Remove the jumper and reconnect to your PC to reprogram.  
+
+Pico: The default mode is USB mass storage enabled.   
+Pico W: The default mode is USB mass storage **disabled**  
+
+![USB enable/disable mode](images/usb-boot-mode.png)
 
 ## Changing Keyboard Layouts
 
