@@ -116,8 +116,8 @@ Install and have your USB Rubber Ducky working in less than 5 minutes.
 
 15. **Please note:** by default Pico W will not show as a USB drive
 
-### Pico W Web Service
-The Pico W AP defaults to ip address `192.168.4.1`.  You should be able to find the webservice at `http://192.168.4.1:80`  
+### Pico W / Pico 2 W Web Service
+The Pico W / Pico 2 W AP defaults to IP address `192.168.4.1`. You should be able to find the webservice at `http://192.168.4.1:80`.
 
 The following endpoints are available on the webservice:
 ```
@@ -126,6 +126,7 @@ The following endpoints are available on the webservice:
 /ducky
 /edit/<filename>
 /write/<filename>
+/select/<filename>
 /run/<filename>
 ```
 
@@ -133,6 +134,8 @@ API endpoints
 ```
 /api/run/<filenumber>
 ```
+
+Scripts triggered from the web UI or API are queued for execution, and `/select/<filename>` persists the active startup payload in `active_payload.cfg` (when no payload jumper pin `GP4`/`GP5`/`GP10`/`GP11` is pulled low).
 
 ## Setup mode
 
