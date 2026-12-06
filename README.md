@@ -75,9 +75,9 @@ Pico W: The default mode is USB mass storage **disabled**
 
 ![USB enable/disable mode](images/usb-boot-mode.png)
 
-## Automated Deployment (Windows PowerShell)
+## Automated Installation
 
-You can use [deploy.ps1](deploy.ps1) to automate flashing CircuitPython, copying the required Adafruit libraries, and deploying the `pico-ducky` Python scripts (or wiping the board with `flash_nuke.uf2`).
+You can use [deploy.ps1](deploy.ps1) (Windows PowerShell) or [deploy.sh](deploy.sh) (Linux/macOS Bash) to automate flashing CircuitPython, copying the required Adafruit libraries, and deploying the `pico-ducky` Python scripts (or wiping the board with `flash_nuke.uf2`).
 
 ### Required Downloads
 Download these files externally (they are not included in this repository):
@@ -85,7 +85,7 @@ Download these files externally (they are not included in this repository):
 - **Adafruit CircuitPython Bundle (10.x)**: Download `adafruit-circuitpython-bundle-10.x-mpy-YYYYMMDD.zip` from [Adafruit_CircuitPython_Bundle Releases](https://github.com/adafruit/Adafruit_CircuitPython_Bundle/releases/latest) and extract it.
 - **Flash Nuke UF2** *(optional, for wiping flash)*: Download `flash_nuke.uf2` from [Raspberry Pi Pico Resetting Flash Memory](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html#resetting-flash-memory).
 
-### Usage
+### Windows (PowerShell)
 - **Insert mode** (flash CircuitPython if needed, copy required libraries to `lib/`, and deploy `*.py` to the Pico):
   ```powershell
   .\deploy.ps1 -Mode Insert `
@@ -102,9 +102,27 @@ Download these files externally (they are not included in this repository):
 
 All path parameters (`-DestinationDrive`, `-BundleLibDir`, `-CircuitPythonUf2`, `-NukeUf2`, `-RepoDir`) are configurable.
 
+### Linux / macOS (Bash)
+Make the script executable first (`chmod +x deploy.sh`):
+- **Insert mode**:
+  ```bash
+  ./deploy.sh --mode Insert \
+    --dest "/media/$USER/CIRCUITPY" \
+    --bundle-lib "/path/to/adafruit-circuitpython-bundle-10.x-mpy/lib" \
+    --uf2 "/path/to/adafruit-circuitpython-raspberry_pi_pico2_w-en_US-10.0.3.uf2"
+  ```
+- **Nuke mode**:
+  ```bash
+  ./deploy.sh --mode Nuke \
+    --dest "/media/$USER/RPI-RP2" \
+    --nuke-uf2 "/path/to/flash_nuke.uf2"
+  ```
+
+All path options (`--dest`, `--bundle-lib`, `--uf2`, `--nuke-uf2`, `--repo-dir`) are configurable; run `./deploy.sh --help` for details.
+
 -----
 
-# Full Install Instructions
+# Manual Installation (Full Instructions)
 
 Install and have your USB Rubber Ducky working in less than 5 minutes.
 
