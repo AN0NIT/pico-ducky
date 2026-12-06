@@ -137,6 +137,11 @@ API endpoints
 
 Scripts triggered from the web UI or API are queued for execution, and `/select/<filename>` persists the active startup payload in `active_payload.cfg` (when no payload jumper pin `GP4`/`GP5`/`GP10`/`GP11` is pulled low).
 
+#### Web UI
+The web interface at `http://192.168.4.1:80` provides a dark-themed dashboard for managing and running payloads:
+- **Status Overview**: Displays the active startup payload and its source (`Pin`, `Selected`, or `Default`), the script runner state (`Idle` or `Running`, plus any last error), and filesystem status (`Writable` or `Read-Only (USB Drive Active)`).
+- **Payload Management**: List payloads with file sizes, create new scripts (`/new`), edit existing scripts (`/edit/<filename>`), set the active startup payload (`/select/<filename>`), and queue scripts to run (`/run/<filename>`).
+
 ## Setup mode
 
 To edit the payload, enter setup mode by connecting the pin 1 (`GP0`) to pin 3 (`GND`), this will stop the pico-ducky from injecting the payload in your own machine.
