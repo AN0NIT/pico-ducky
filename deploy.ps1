@@ -155,5 +155,6 @@ foreach ($Module in @("adafruit_debouncer.mpy", "adafruit_ticks.mpy")) {
 # 3. Copy core pico-ducky Python scripts to the root of the drive
 Write-Host "[DEPLOY] Deploying Pico-Ducky scripts to $DestinationDrive..." -ForegroundColor Cyan
 Copy-Item -Path (Join-Path $RepoDir "*.py") -Destination $DestinationDrive -Force
+Copy-Item -Path (Join-Path $RepoDir "*.dd") -Destination $DestinationDrive -Force
 
 Write-Host "[OK] Pico-Ducky files successfully deployed!" -ForegroundColor Green

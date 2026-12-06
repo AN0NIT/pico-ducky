@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+
 #
 # deploy.sh - Deploys CircuitPython libraries and Pico-Ducky scripts to a
 # Raspberry Pi Pico / Pico 2 W, or wipes the board using a universal nuke UF2 file.
@@ -179,6 +180,7 @@ done
 # 3. Copy core pico-ducky Python scripts to the root of the drive
 echo "[DEPLOY] Deploying Pico-Ducky scripts to $DEST_DIR..."
 cp -f "${REPO_DIR%/}"/*.py "$DEST_DIR/"
+cp -f "${REPO_DIR%/}"/*.dd "$DEST_DIR/"
 sync
 
 echo "[OK] Pico-Ducky files successfully deployed!"
