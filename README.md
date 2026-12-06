@@ -75,6 +75,32 @@ Pico W: The default mode is USB mass storage **disabled**
 
 ![USB enable/disable mode](images/usb-boot-mode.png)
 
+## Automated Deployment (Windows PowerShell)
+
+You can use [deploy.ps1](deploy.ps1) to automate flashing CircuitPython, copying the required Adafruit libraries, and deploying the `pico-ducky` Python scripts (or wiping the board with `flash_nuke.uf2`).
+
+### Required Downloads
+Download these files externally (they are not included in this repository):
+- **CircuitPython UF2**: Download for your board from [circuitpython.org](https://circuitpython.org/downloads) (e.g. Pico, Pico W, Pico 2, or Pico 2 W).
+- **Adafruit CircuitPython Bundle (10.x)**: Download `adafruit-circuitpython-bundle-10.x-mpy-YYYYMMDD.zip` from [Adafruit_CircuitPython_Bundle Releases](https://github.com/adafruit/Adafruit_CircuitPython_Bundle/releases/latest) and extract it.
+- **Flash Nuke UF2** *(optional, for wiping flash)*: Download `flash_nuke.uf2` from [Raspberry Pi Pico Resetting Flash Memory](https://www.raspberrypi.com/documentation/microcontrollers/pico-series.html#resetting-flash-memory).
+
+### Usage
+- **Insert mode** (flash CircuitPython if needed, copy required libraries to `lib/`, and deploy `*.py` to the Pico):
+  ```powershell
+  .\deploy.ps1 -Mode Insert `
+    -DestinationDrive "D:\" `
+    -BundleLibDir "C:\path\to\adafruit-circuitpython-bundle-10.x-mpy\lib" `
+    -CircuitPythonUf2 "C:\path\to\adafruit-circuitpython-raspberry_pi_pico2_w-en_US-10.0.3.uf2"
+  ```
+- **Nuke mode** (prompts for confirmation, then copies `flash_nuke.uf2` to wipe the Pico):
+  ```powershell
+  .\deploy.ps1 -Mode Nuke `
+    -DestinationDrive "D:\" `
+    -NukeUf2 "C:\path\to\flash_nuke.uf2"
+  ```
+
+All path parameters (`-DestinationDrive`, `-BundleLibDir`, `-CircuitPythonUf2`, `-NukeUf2`, `-RepoDir`) are configurable.
 
 -----
 
@@ -141,28 +167,6 @@ Scripts triggered from the web UI or API are queued for execution, and `/select/
 The web interface at `http://192.168.4.1:80` provides a dark-themed dashboard for managing and running payloads:
 - **Status Overview**: Displays the active startup payload and its source (`Pin`, `Selected`, or `Default`), the script runner state (`Idle` or `Running`, plus any last error), and filesystem status (`Writable` or `Read-Only (USB Drive Active)`).
 - **Payload Management**: List payloads with file sizes, create new scripts (`/new`), edit existing scripts (`/edit/<filename>`), set the active startup payload (`/select/<filename>`), and queue scripts to run (`/run/<filename>`).
-
-## Setup mode
-
-To edit the payload, enter setup mode by connecting the pin 1 (`GP0`) to pin 3 (`GND`), this will stop the pico-ducky from injecting the payload in your own machine.
-The easiest way to do so is by using a jumper wire between those pins as seen bellow.
-
-![Setup mode with a jumper](images/setup-mode.png)
-
-## USB enable/disable mode
-
-If you need the pico-ducky to not show up as a USB mass storage device for stealth, follow these instructions.  
-- Enter setup mode.    
-- Copy your payload script to the pico-ducky.  
-- Disconnect the pico from your host PC.
-- Connect a jumper wire between pin 18 (`GND`) and pin 20 (`GPIO15`).  
-This will prevent the pico-ducky from showing up as a USB drive when plugged into the target computer.  
-- Remove the jumper and reconnect to your PC to reprogram.  
-
-Pico: The default mode is USB mass storage enabled.   
-Pico W: The default mode is USB mass storage **disabled**  
-
-![USB enable/disable mode](images/usb-boot-mode.png)
 
 ## Multiple payloads
 
