@@ -3,127 +3,138 @@
 # SPDX-License-Identifier: MIT
 
 """
-`adafruit_esp32spi_wsgiserver`
+`wsgiserver`
 ================================================================================
 
-A simple WSGI (Web Server Gateway Interface) server that interfaces with the ESP32 over SPI.
-Opens a specified port on the ESP32 to listen for incoming HTTP Requests and
-Accepts an Application object that must be callable, which gets called
-whenever a new HTTP Request has been received.
-
-The Application MUST accept 2 ordered parameters:
-    1. environ object (incoming request data)
-    2. start_response function. Must be called before the Application
-        callable returns, in order to set the response status and headers.
-
-The Application MUST return a single string in a list,
-which is the response data
-
-Requires update_poll being called in the applications main event loop.
-
-For more details about Python WSGI see:
-https://www.python.org/dev/peps/pep-0333/
-
-* Author(s): Matt Costi
+A simple WSGI (Web Server Gateway Interface) server for CircuitPython native WiFi.
+Hardened against stalled clients, empty preconnect sockets, keep-alive hangs,
+socket leaks, and non-blocking EAGAIN busy-loops that starve CYW43 WiFi on
+Raspberry Pi Pico W / Pico 2 W.
 """
 # pylint: disable=no-name-in-module
 
 import io
 import gc
+import time
+import errno
 from micropython import const
 import socketpool
 import wifi
 
 class BadRequestError(Exception):
-    """Raised when the client sends an unexpected empty line"""
+    """Raised when the client sends a malformed or empty HTTP request."""
     pass
 
-_BUFFER_SIZE = 32
-buffer = bytearray(_BUFFER_SIZE)
-def readline(socketin):
-    """
-    Implement readline() for native wifi using recv_into
-    """
-    data_string = b""
+
+_BUFFER_SIZE = const(256)
+_MAX_LINE_BYTES = const(4096)
+_MAX_HEADERS = const(48)
+_MAX_BODY_BYTES = const(65536)
+_SOCKET_TIMEOUT_S = 2.0
+_EAGAIN_DELAY_S = 0.005
+
+_EAGAIN = getattr(errno, "EAGAIN", 11)
+_ETIMEDOUT = getattr(errno, "ETIMEDOUT", 110)
+_ECONNRESET = getattr(errno, "ECONNRESET", 104)
+
+_TRANSIENT_ERRNOS = (
+    _EAGAIN,
+    getattr(errno, "EWOULDBLOCK", _EAGAIN),
+)
+
+_DISCONNECT_ERRNOS = (
+    _ECONNRESET,
+    getattr(errno, "EPIPE", 32),
+    getattr(errno, "ENOTCONN", 128),
+    getattr(errno, "EBADF", 9),
+    _ETIMEDOUT,
+    116,  # lwIP ETIMEDOUT
+    getattr(errno, "ECONNABORTED", 103),
+    getattr(errno, "EHOSTUNREACH", 113),
+)
+
+_read_buf = bytearray(_BUFFER_SIZE)
+
+
+def _readline(socketin, deadline):
+    """Read a CRLF-terminated HTTP line as bytes without UTF-8 decoding per byte."""
+    data = bytearray()
     while True:
+        if time.monotonic() > deadline:
+            raise OSError(_ETIMEDOUT, "Request line timeout")
+        if len(data) >= _MAX_LINE_BYTES:
+            raise BadRequestError("Request line too long")
         try:
-            num = socketin.recv_into(buffer, 1)
-            data_string += str(buffer, 'utf8')[:num]
+            num = socketin.recv_into(_read_buf, 1)
             if num == 0:
-                return data_string
-            if data_string[-2:] == b"\r\n":
-                return data_string[:-2]
+                return bytes(data)
+            data.append(_read_buf[0])
+            if data[-1] == 10:  # '\n'
+                if len(data) >= 2 and data[-2] == 13:  # '\r\n'
+                    return bytes(data[:-2])
+                return bytes(data[:-1])
         except OSError as ex:
-            # if ex.errno == 9: # [Errno 9] EBADF
-            #     return None
-            if ex.errno == 11:  # [Errno 11] EAGAIN
+            if ex.errno in _TRANSIENT_ERRNOS:
+                time.sleep(_EAGAIN_DELAY_S)
                 continue
             raise
 
 
-def read(socketin,length = -1):
+def _read_exact(socketin, length, deadline):
+    """Read exactly `length` bytes (bounded) from the socket."""
+    if length <= 0:
+        return b""
+    if length > _MAX_BODY_BYTES:
+        raise BadRequestError("Payload too large")
+
+    chunks = []
     total = 0
-    data_string = b""
-    try:
-        if length > 0:
-            while total < length:
-                reste = length - total
-                num = socketin.recv_into(buffer, min(_BUFFER_SIZE, reste))
-                #
-                if num == 0:
-                    # timeout
-                    # raise OSError(110)
-                    return data_string
-                #
-                data_string += buffer[:num]
-                total = total + num
-            return data_string
-        else:
-            while True:
-                num = socketin.recv_into(buffer, 1)
-                data_string += str(buffer, 'utf8')[:num]
-                if num == 0:
-                    return data_string
-    except OSError as ex:
-        if ex.errno == 11: # [Errno 11] EAGAIN
-            return data_string
-        raise
+    while total < length:
+        if time.monotonic() > deadline:
+            raise OSError(_ETIMEDOUT, "Request body timeout")
+        remaining = length - total
+        to_read = _BUFFER_SIZE if remaining > _BUFFER_SIZE else remaining
+        try:
+            num = socketin.recv_into(_read_buf, to_read)
+            if num == 0:
+                break
+            chunks.append(bytes(_read_buf[:num]))
+            total += num
+        except OSError as ex:
+            if ex.errno in _TRANSIENT_ERRNOS:
+                time.sleep(_EAGAIN_DELAY_S)
+                continue
+            raise
+    return b"".join(chunks)
 
-def parse_headers(sock):
-    """
-    Parses the header portion of an HTTP request/response from the socket.
-    Expects first line of HTTP request/response to have been read already
-    return: header dictionary
-    rtype: Dict
-    """
+
+def parse_headers(sock, deadline=None):
+    """Parse HTTP headers until the blank terminator line."""
+    if deadline is None:
+        deadline = time.monotonic() + _SOCKET_TIMEOUT_S
+
     headers = {}
-    while True:
-        line = readline(sock)
-        if not line or line == b"\r\n":
+    count = 0
+    while count < _MAX_HEADERS:
+        raw_line = _readline(sock, deadline)
+        if not raw_line:
             break
-
-        #print("**line: ", line)
-        title, content = line.split(b': ', 1)
-        if title and content:
-            title = str(title.lower(), 'utf-8')
-            content = str(content, 'utf-8')
-            headers[title] = content
+        count += 1
+        line = raw_line.decode("utf-8", "replace")
+        if ":" not in line:
+            raise BadRequestError("Malformed header")
+        title, content = line.split(":", 1)
+        headers[title.strip().lower()] = content.strip()
     return headers
 
 
-pool = socketpool.SocketPool(wifi.radio)
-
-NO_SOCK_AVAIL = const(255)
-
-# pylint: disable=invalid-name
 class WSGIServer:
-    """
-    A simple server that implements the WSGI interface
-    """
+    """A simple, fault-tolerant server implementing the WSGI interface."""
 
     def __init__(self, port=80, debug=False, application=None):
         self.application = application
         self.port = port
+        self._pool = None
         self._server_sock = None
         self._client_sock = None
         self._debug = debug
@@ -131,152 +142,215 @@ class WSGIServer:
         self._response_status = None
         self._response_headers = []
 
+    def _close_client(self):
+        if self._client_sock is not None:
+            try:
+                self._client_sock.close()
+            except OSError:
+                pass
+            self._client_sock = None
+
+    def stop(self):
+        """Close client and server sockets cleanly."""
+        self._close_client()
+        if self._server_sock is not None:
+            try:
+                self._server_sock.close()
+            except OSError:
+                pass
+            self._server_sock = None
+
     def start(self):
-        """
-        starts the server and begins listening for incoming connections.
-        Call update_poll in the main loop for the application callable to be
-        invoked on receiving an incoming request.
-        """
-        self._server_sock = pool.socket(pool.AF_INET,pool.SOCK_STREAM)
-        HOST = repr(wifi.radio.ipv4_address_ap)
-        self._server_sock.bind((repr(wifi.radio.ipv4_address_ap), self.port))
-        self._server_sock.listen(1)
-#         if self._debug:
-#             ip = _the_interface.pretty_ip(_the_interface.ip_address)
-#             print("Server available at {0}:{1}".format(ip, self.port))
-#             print(
-#                 "Sever status: ",
-#                 _the_interface.get_server_state(self._server_sock.socknum),
-#             )
+        """Bind and listen for incoming HTTP connections."""
+        self.stop()
+        if self._pool is None:
+            self._pool = socketpool.SocketPool(wifi.radio)
+
+        self._server_sock = self._pool.socket(self._pool.AF_INET, self._pool.SOCK_STREAM)
+        try:
+            self._server_sock.setsockopt(self._pool.SOL_SOCKET, self._pool.SO_REUSEADDR, 1)
+        except Exception:
+            pass
+
+        host = str(wifi.radio.ipv4_address_ap)
+        self._server_sock.bind((host, self.port))
+        self._server_sock.listen(4)
+        self._server_sock.setblocking(False)
 
     def pretty_ip(self):
         return f"http://{wifi.radio.ipv4_address_ap}:{self.port}"
 
     def update_poll(self):
+        """Poll for one client request, handle it safely, and always close the socket.
+        Returns True if a client connection was processed, False if idle.
         """
-        Call this method inside your main event loop to get the server
-        check for new incoming client requests. When a request comes in,
-        the application callable will be invoked.
-        """
+        if not self._server_sock:
+            return False
+
         self.client_available()
-        if self._client_sock:
+        if not self._client_sock:
+            return False
+
+        try:
             try:
-                environ = self._get_environ(self._client_sock)
-                result = self.application(environ, self._start_response)
-                self.finish_response(result)
-            except BadRequestError:
-                self._start_response("400 Bad Request", [])
-                self.finish_response([])
+                self._client_sock.settimeout(_SOCKET_TIMEOUT_S)
+            except Exception:
+                pass
+
+            environ = self._get_environ(self._client_sock)
+            if environ is None:
+                # Client closed connection cleanly before sending bytes (e.g. preconnect)
+                return True
+
+            result = self.application(environ, self._start_response)
+            self.finish_response(result)
+        except BadRequestError:
+            try:
+                self._start_response("400 Bad Request", [("Content-Type", "text/plain")])
+                self.finish_response([b"400 Bad Request"])
+            except OSError:
+                pass
+        except OSError as ex:
+            if ex.errno not in _DISCONNECT_ERRNOS and self._debug:
+                print("WSGI socket error:", ex)
+        except Exception as ex:
+            print("WSGI app error:", ex)
+            try:
+                self._start_response("500 Internal Server Error", [("Content-Type", "text/plain")])
+                self.finish_response([b"500 Internal Server Error"])
+            except Exception:
+                pass
+        finally:
+            self._close_client()
+            gc.collect()
+        return True
 
     def finish_response(self, result):
-        """
-        Called after the application callbile returns result data to respond with.
-        Creates the HTTP Response payload from the response_headers and results data,
-        and sends it back to client.
+        """Send HTTP status, headers, and response body with explicit Content-Length."""
+        if not self._client_sock:
+            return
 
-        :param string result: the data string to send back in the response to the client.
-        """
-        try:
-            response = "HTTP/1.1 {0}\r\n".format(self._response_status)
-            for header in self._response_headers:
-                response += "{0}: {1}\r\n".format(*header)
-            response += "\r\n"
-            self._client_sock.send(response.encode("utf-8"))
-            for data in result:
-                if isinstance(data, str):
-                    data = data.encode("utf-8")
-                elif not isinstance(data, bytes):
-                    data = str(data).encode("utf-8")
-                bytes_sent = 0
-                while bytes_sent < len(data):
-                    try:
-                        bytes_sent += self._client_sock.send(data[bytes_sent:])
-                    except OSError as ex:
-                        if ex.errno != 11:  # [Errno 11] EAGAIN
-                            raise
-            gc.collect()
-        except OSError as ex:
-            if ex.errno != 104:  # [Errno 104] ECONNRESET
+        status = self._response_status or "200 OK"
+        chunks = []
+        total_len = 0
+        for data in result:
+            if isinstance(data, str):
+                data = data.encode("utf-8")
+            elif not isinstance(data, (bytes, bytearray)):
+                data = str(data).encode("utf-8")
+            if data:
+                chunks.append(data)
+                total_len += len(data)
+
+        has_content_len = False
+        has_connection = False
+        header_lines = ["HTTP/1.1 {0}\r\n".format(status)]
+        for name, val in self._response_headers:
+            lname = name.lower()
+            if lname == "content-length":
+                has_content_len = True
+            elif lname == "connection":
+                has_connection = True
+            header_lines.append("{0}: {1}\r\n".format(name, val))
+
+        if not has_content_len:
+            header_lines.append("Content-Length: {0}\r\n".format(total_len))
+        if not has_connection:
+            header_lines.append("Connection: close\r\n")
+        header_lines.append("\r\n")
+
+        self._send_all("".join(header_lines).encode("utf-8"))
+        for chunk in chunks:
+            self._send_all(chunk)
+
+    def _send_all(self, data):
+        """Send all bytes in `data` with bounded timeout on EAGAIN."""
+        deadline = time.monotonic() + _SOCKET_TIMEOUT_S
+        bytes_sent = 0
+        total = len(data)
+        while bytes_sent < total:
+            if time.monotonic() > deadline:
+                raise OSError(_ETIMEDOUT, "Send timeout")
+            try:
+                sent = self._client_sock.send(data[bytes_sent:])
+                if sent == 0:
+                    raise OSError(_ECONNRESET, "Socket closed during send")
+                bytes_sent += sent
+            except OSError as ex:
+                if ex.errno in _TRANSIENT_ERRNOS:
+                    time.sleep(_EAGAIN_DELAY_S)
+                    continue
                 raise
-        finally:
-            #print("closing")
-            self._client_sock.close()
-            self._client_sock = None
 
     def client_available(self):
-        """
-        returns a client socket connection if available.
-        Otherwise, returns None
-        :return: the client
-        :rtype: Socket
-        """
-        sock = None
+        """Accept a pending client connection if one is available."""
         if not self._server_sock:
-            print("Server has not been started, cannot check for clients!")
-        elif not self._client_sock:
-            self._server_sock.setblocking(False)
+            return None
+        if self._client_sock is None:
             try:
-                self._client_sock, addr = self._server_sock.accept()
+                self._client_sock, _ = self._server_sock.accept()
             except OSError as ex:
-                if ex.errno != 11:  # [Errno 11] EAGAIN
-                    raise
-
-        return None
+                if ex.errno in _TRANSIENT_ERRNOS:
+                    return None
+                # Server socket itself broke (e.g. WiFi reset); restart it
+                print("Accept error, restarting server socket:", ex)
+                self.start()
+        return self._client_sock
 
     def _start_response(self, status, response_headers):
-        """
-        The application callable will be given this method as the second param
-        This is to be called before the application callable returns, to signify
-        the response can be started with the given status and headers.
-
-        :param string status: a status string including the code and reason. ex: "200 OK"
-        :param list response_headers: a list of tuples to represent the headers.
-            ex ("header-name", "header value")
-        """
         self._response_status = status
-        self._response_headers = [("Server", "esp32WSGIServer")] + response_headers
+        self._response_headers = [("Server", "PicoDuckyWSGI")] + list(response_headers)
 
     def _get_environ(self, client):
-        """
-        The application callable will be given the resulting environ dictionary.
-        It contains metadata about the incoming request and the request body ("wsgi.input")
+        """Parse request line, headers, and optional Content-Length body into WSGI environ."""
+        deadline = time.monotonic() + _SOCKET_TIMEOUT_S
+        raw_line = _readline(client, deadline)
+        if not raw_line:
+            return None
 
-        :param Socket client: socket to read the request from
-        """
-        env = {}
-        line = readline(client).decode("utf-8")
+        line = raw_line.decode("utf-8", "replace")
         try:
-            (method, path, ver) = line.rstrip("\r\n").split(None, 2)
+            method, path, ver = line.rstrip("\r\n").split(None, 2)
         except ValueError:
             raise BadRequestError("Unknown request from client.")
 
-        env["wsgi.version"] = (1, 0)
-        env["wsgi.url_scheme"] = "http"
-        env["wsgi.multithread"] = False
-        env["wsgi.multiprocess"] = False
-        env["wsgi.run_once"] = False
+        env = {
+            "wsgi.version": (1, 0),
+            "wsgi.url_scheme": "http",
+            "wsgi.multithread": False,
+            "wsgi.multiprocess": False,
+            "wsgi.run_once": False,
+            "REQUEST_METHOD": method.upper(),
+            "SCRIPT_NAME": "",
+            "SERVER_NAME": str(wifi.radio.ipv4_address_ap),
+            "SERVER_PROTOCOL": ver,
+            "SERVER_PORT": self.port,
+        }
 
-        env["REQUEST_METHOD"] = method
-        env["SCRIPT_NAME"] = ""
-        env["SERVER_NAME"] = str(wifi.radio.ipv4_address_ap)
-        env["SERVER_PROTOCOL"] = ver
-        env["SERVER_PORT"] = self.port
-        if path.find("?") >= 0:
-            env["PATH_INFO"] = path.split("?")[0]
-            env["QUERY_STRING"] = path.split("?")[1]
+        if "?" in path:
+            env["PATH_INFO"], env["QUERY_STRING"] = path.split("?", 1)
         else:
             env["PATH_INFO"] = path
+            env["QUERY_STRING"] = ""
 
-        headers = parse_headers(client)
+        headers = parse_headers(client, deadline)
         if "content-type" in headers:
-            env["CONTENT_TYPE"] = headers.get("content-type")
+            env["CONTENT_TYPE"] = headers["content-type"]
+
+        content_length = 0
         if "content-length" in headers:
-            env["CONTENT_LENGTH"] = headers.get("content-length")
-            body = read(client, int(env["CONTENT_LENGTH"]))
-            env["wsgi.input"] = io.StringIO(body)
+            env["CONTENT_LENGTH"] = headers["content-length"]
+            try:
+                content_length = int(headers["content-length"])
+            except ValueError:
+                raise BadRequestError("Invalid Content-Length")
+
+        if content_length > 0:
+            body = _read_exact(client, content_length, deadline)
+            env["wsgi.input"] = io.StringIO(body.decode("utf-8", "replace"))
         else:
-            body = read(client)
-            env["wsgi.input"] = io.StringIO(body)
+            env["wsgi.input"] = io.StringIO("")
+
         for name, value in headers.items():
             key = "HTTP_" + name.replace("-", "_").upper()
             if key in env:
